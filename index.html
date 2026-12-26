@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Camera trolley</title>
+<meta name="description" content="Bluetooth control for the motorised camera trolley">
+<meta name="theme-color" content="#262c33">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>Camera trolley</h1>
+  <button id="link" class="link" type="button"><span class="lamp" aria-hidden="true"></span><span id="linkText">Not connected</span></button>
+</header>
+
+<section id="welcome" class="welcome">
+  <h2>Connect to the trolley</h2>
+  <p>Plug in the trolley's 12 V adapter. Its blue light blinks while it waits for your phone.</p>
+  <button id="connect" class="go" type="button">Connect</button>
+  <button id="demo" class="plain" type="button">Try it without the trolley</button>
+  <p id="welcomeNote" class="note" role="status"></p>
+</section>
+
+<main id="app" hidden>
+  <section class="track" aria-label="Where the trolley is">
+    <canvas id="ruler" role="img" aria-label="Ruler with points A and B"></canvas>
+    <p class="reading"><output id="pos">0.0</output><span class="unit">cm</span></p>
+    <div class="points">
+      <button id="setA" type="button">Set A here</button>
+      <button id="goA" type="button" hidden>Go to A</button>
+      <button id="clearAB" type="button" hidden>Clear</button>
+      <button id="goB" type="button" hidden>Go to B</button>
+      <button id="setB" type="button">Set B here</button>
+    </div>
+  </section>
+
+  <p id="message" class="message" role="alert"></p>
+
+  <section id="running" class="running" hidden aria-live="polite">
+    <p id="runTitle" class="runTitle"></p>
+    <p id="runBig" class="runBig"></p>
+    <p id="runNote" class="note"></p>
+    <progress id="runBar" max="1000" value="0" aria-label="Progress"></progress>
+  </section>
+
+  <div id="panels">
+  <section id="p-live" class="panel" role="tabpanel" aria-labelledby="t-live">
+    <div id="lever" class="lever" role="slider" tabindex="0" aria-label="Drive the trolley" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" aria-describedby="leverHint">
+      <span class="slot" aria-hidden="true"></span><span id="knob" class="knob" aria-hidden="true"></span>
+    </div>
+    <p id="leverHint" class="note center">Push the knob left or right. It stops when you let go.</p>
+    <fieldset class="field"><legend>Top speed</legend>
+      <div class="choice" data-key="liveTop"><button type="button" data-v="20">Slow, 2 cm/s</button><button type="button" data-v="60">Medium, 6</button><button type="button" data-v="150">Fast, 15</button></div>
+    </fieldset>
+  </section>
+
+  <section id="p-shot" class="panel" role="tabpanel" aria-labelledby="t-shot" hidden>
+    <div class="travel" data-for="shot"></div>
+    <div class="field number" data-key="shotTime" data-label="Time" data-unit="s" data-min="0.5" data-max="3600" data-step="1"></div>
+    <fieldset class="field"><legend>Start and finish</legend>
+      <div class="choice" data-key="ease"><button type="button" data-v="0">Very soft</button><button type="button" data-v="1">Soft</button><button type="button" data-v="2">Quick</button></div>
+    </fieldset>
+    <div class="field number" data-key="passes" data-label="Runs, back and forth" data-unit="" data-min="1" data-max="99" data-step="1"></div>
+    <div class="field number" data-key="shotDelay" data-label="Wait before starting" data-unit="s" data-min="0" data-max="600" data-step="1"></div>
+    <p id="shotSum" class="sum"></p>
+    <button id="shotFix" class="plain" type="button" hidden></button>
+    <button id="shotGo" class="go" type="button">Start shot</button>
+  </section>
+
+  <section id="p-lapse" class="panel" role="tabpanel" aria-labelledby="t-lapse" hidden>
+    <div class="travel" data-for="lapse"></div>
+    <div class="field number" data-key="photos" data-label="Photos" data-unit="" data-min="2" data-max="9999" data-step="10"></div>
+    <div class="field number" data-key="every" data-label="One photo every" data-unit="s" data-min="0.5" data-max="3600" data-step="1"></div>
+    <fieldset class="field"><legend>Between photos</legend>
+      <div class="choice" data-key="lapseMode"><button type="button" data-v="0">Creep slowly</button><button type="button" data-v="1">Stop for each photo</button></div>
+    </fieldset>
+    <div class="field number" id="stillField" data-key="still" data-label="Stand still for" data-unit="s" data-min="0.2" data-max="600" data-step="0.5"></div>
+    <div class="field number" data-key="lapseDelay" data-label="Wait before starting" data-unit="s" data-min="0" data-max="600" data-step="1"></div>
+    <p id="lapseSum" class="sum"></p>
+    <p class="note">Set your camera's own interval timer to the same time and number of photos. Start it when this countdown reaches zero.</p>
+    <button id="lapseGo" class="go" type="button">Start time lapse</button>
+  </section>
+
+  <section id="p-setup" class="panel" role="tabpanel" aria-labelledby="t-setup" hidden>
+    <h2>Check the distance</h2>
+    <p class="note">Mark the floor at one wheel, drive 50 cm, then measure how far it really went.</p>
+    <button id="calDrive" class="plain" type="button">Drive 50 cm</button>
+    <div class="field number" data-key="measured" data-label="It really went" data-unit="cm" data-min="25" data-max="95" data-step="0.1"></div>
+    <button id="calSave" class="plain" type="button">Save the correction</button>
+    <h2>Left and right</h2>
+    <p class="note">If the trolley goes left when you push right, swap them. This clears points A and B.</p>
+    <button id="swap" class="plain" type="button">Swap left and right</button>
+    <h2>Push it by hand</h2>
+    <p class="note">The motor holds the wheel after a move. Free it to push the trolley. This clears points A and B.</p>
+    <button id="free" class="plain" type="button">Free the motor</button>
+    <h2>Keep in mind</h2>
+    <p class="note">The trolley can't see the edge of a table. Set points A and B well away from it, and stay close by.</p>
+    <p class="note">If the phone disconnects, a live move or a shot stops. A time lapse carries on.</p>
+  </section>
+  </div>
+</main>
+
+<footer id="foot" class="foot" hidden>
+  <button id="stop" class="stop" type="button">Stop</button>
+  <nav role="tablist" aria-label="Ways to move">
+    <button role="tab" id="t-live" data-tab="live" aria-controls="p-live">Live</button>
+    <button role="tab" id="t-shot" data-tab="shot" aria-controls="p-shot">Shot</button>
+    <button role="tab" id="t-lapse" data-tab="lapse" aria-controls="p-lapse">Time lapse</button>
+    <button role="tab" id="t-setup" data-tab="setup" aria-controls="p-setup">Setup</button>
+  </nav>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>

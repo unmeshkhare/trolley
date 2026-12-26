@@ -1,0 +1,90 @@
+/* Colours come from the trolley: graphite plate, engraved white scale, cream wheels. Red is only ever Stop. */
+@font-face{font-family:Barlow;font-weight:500;src:url(barlow-500.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Barlow;font-weight:600;src:url(barlow-600.woff2) format("woff2");font-display:swap}
+:root{--plate:#262c33;--raised:#333b44;--edge:#4a545f;--ink:#f3f2ec;--dim:#b4bcc4;--wheel:#efe3b4;--on-wheel:#2a2614;--stop:#d8382a;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{background:var(--plate);-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100dvh;background:var(--plate);color:var(--ink);font:500 17px/1.4 Barlow,system-ui,sans-serif;display:flex;flex-direction:column;max-width:560px;margin-inline:auto;overscroll-behavior-y:contain;-webkit-tap-highlight-color:transparent}
+h1,h2,p,fieldset{margin:0}
+h1{font-size:19px;font-weight:600}
+h2{font-size:20px;font-weight:600;line-height:1.2}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;min-height:48px;touch-action:manipulation}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--wheel);outline-offset:2px}
+
+.top{display:flex;align-items:center;justify-content:space-between;padding:calc(6px + env(safe-area-inset-top)) 16px 6px}
+.link{display:flex;align-items:center;gap:8px;padding:0 4px;color:var(--dim)}
+.lamp{width:10px;height:10px;border-radius:50%;border:2px solid var(--dim)}
+.link.on{color:var(--ink)}.link.on .lamp{background:var(--wheel);border-color:var(--wheel)}
+
+.welcome{flex:1;display:flex;flex-direction:column;justify-content:center;gap:16px;padding:16px 24px 15vh}
+.welcome h2{font-size:34px;line-height:1.1;max-width:9em}
+.welcome p{color:var(--dim);max-width:34em}
+.welcome .note{min-height:3em;color:var(--ink)}
+
+.go,.plain{width:100%;border-radius:6px;font-weight:600;font-size:18px;min-height:56px}
+.go{background:var(--wheel);color:var(--on-wheel)}
+.go:active:not(:disabled){background:#fff3c4}
+.plain{border:1.5px solid var(--edge)}
+.plain:active:not(:disabled){background:var(--raised)}
+
+main{flex:1;display:flex;flex-direction:column}
+.track{padding-bottom:12px;border-bottom:1.5px solid var(--edge)}
+canvas{display:block;width:100%;height:92px}
+.reading{text-align:center;font-weight:600;font-size:44px;line-height:1;font-variant-numeric:tabular-nums;margin:2px 0 10px}
+.unit{font-size:20px;color:var(--dim);margin-left:6px}
+.points{display:flex;gap:6px;padding:0 16px}
+.points button{flex:1;padding:0 4px;background:var(--raised);border-radius:6px;font-weight:600;font-size:16px;white-space:nowrap}
+.points button:active:not(:disabled){background:var(--edge)}
+#clearAB{flex:.7;background:none;color:var(--dim)}
+
+.message{margin:0 16px;padding:0;color:var(--ink)}
+.message:not(:empty){margin-top:12px;padding:10px 14px;background:var(--raised);border-left:4px solid var(--wheel)}
+
+.running{flex:1;padding:28px 16px;display:flex;flex-direction:column;justify-content:center;gap:8px;text-align:center}
+.runTitle{font-size:20px;font-weight:600}
+.runBig{font-size:84px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+.running .note{margin:0 auto}
+progress{appearance:none;width:100%;height:8px;margin-top:18px;border:0;background:var(--raised);border-radius:4px;overflow:hidden}
+progress::-webkit-progress-bar{background:var(--raised)}
+progress::-webkit-progress-value{background:var(--wheel)}
+progress::-moz-progress-bar{background:var(--wheel)}
+
+.panel{padding:18px 16px 24px;display:flex;flex-direction:column;gap:14px}
+.panel h2:not(:first-child){margin-top:14px}
+.note{color:var(--dim);font-size:16px;max-width:38em}
+.center{text-align:center;margin-inline:auto}
+.sum{font-weight:600;font-size:18px;min-height:2.8em;border-top:1.5px solid var(--edge);padding-top:12px}
+
+.field{border:0;padding:0;min-width:0}
+legend,.lab{padding:0;margin-bottom:6px;color:var(--ink)}
+.choice{display:flex;background:var(--raised);border-radius:6px;padding:3px}
+.choice button{flex:1;border-radius:4px;padding:4px 6px;line-height:1.15;color:var(--dim)}
+.choice button[aria-pressed=true]{background:var(--wheel);color:var(--on-wheel);font-weight:600}
+.number{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.number .lab{margin:0}
+.spin{display:flex;align-items:center;background:var(--raised);border-radius:6px;flex:none}
+.spin button{width:50px;font-size:26px;line-height:1}
+.spin button:active{background:var(--edge)}
+.spin label{display:flex;align-items:baseline;width:92px;justify-content:center;gap:4px}
+.spin input{width:4.2ch;flex:1;min-width:0;background:none;border:0;text-align:right;font-weight:600;font-size:20px;font-variant-numeric:tabular-nums;min-height:48px;padding:0;appearance:textfield;-moz-appearance:textfield}
+.spin input::-webkit-inner-spin-button{appearance:none}
+.spin input:only-child,.spin label.bare input{text-align:center}
+.spin .u{color:var(--dim);font-size:16px;padding-right:6px}
+.travel{display:flex;flex-direction:column;gap:14px}
+
+.lever{position:relative;height:132px;touch-action:none;margin:6px 0;border-radius:6px;cursor:grab;user-select:none;-webkit-user-select:none}
+.lever .slot{position:absolute;left:0;right:0;top:50%;height:22px;margin-top:-11px;border-radius:11px;background:#1a1f24;border:1.5px solid var(--edge)}
+.lever .knob{position:absolute;left:50%;top:50%;width:112px;height:112px;margin:-56px 0 0 -56px;border-radius:50%;background:radial-gradient(circle,#2b3138 0 13px,#fff 13px 25px,#d5d8da 25px 27px,var(--wheel) 27px 100%);will-change:transform}
+.lever.back .knob{transition:transform .16s ease-out}
+
+.foot{position:sticky;bottom:0;background:var(--plate);border-top:1.5px solid var(--edge);padding:10px 16px env(safe-area-inset-bottom)}
+.stop{width:100%;min-height:64px;border-radius:6px;font-size:24px;font-weight:600;background:var(--raised);color:var(--dim)}
+.stop.hot{background:var(--stop);color:#fff}
+nav{display:flex}
+nav button{flex:1;min-height:52px;color:var(--dim);border-top:3px solid transparent;padding:0}
+nav button[aria-selected=true]{color:var(--ink);font-weight:600;border-top-color:var(--wheel)}
+@media (max-height:700px){.lever{height:112px}.lever .knob{width:96px;height:96px;margin:-48px 0 0 -48px}canvas{height:78px}.reading{font-size:36px}.stop{min-height:56px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}

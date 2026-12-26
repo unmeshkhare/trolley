@@ -52,6 +52,11 @@ progress::-webkit-progress-bar{background:var(--raised)}
 progress::-webkit-progress-value{background:var(--wheel)}
 progress::-moz-progress-bar{background:var(--wheel)}
 
+.lost{flex:1;padding:24px 24px 15vh;display:flex;flex-direction:column;justify-content:center;gap:16px}
+.lost h2{font-size:30px;line-height:1.1}
+.lost .note{min-height:3em;color:var(--ink)}
+body.lost .track{display:none}
+
 .panel{padding:18px 16px 24px;display:flex;flex-direction:column;gap:14px}
 .panel h2:not(:first-child){margin-top:14px}
 .note{color:var(--dim);font-size:16px;max-width:38em}

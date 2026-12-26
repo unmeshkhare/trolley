@@ -28,6 +28,7 @@ function save() { try { localStorage.setItem('trolley', JSON.stringify(set)); } 
 const now = { state: IDLE, on: false, hasA: false, hasB: false, lapse: false, pos: 0, speed: 0, left: 0, progress: 0, photos: 0, pass: 0,
   a: 0, b: 0, steps: 127324, top: 150, invert: false, at: 0, errors: null, heard: false };
 let link = null;                          // Bluetooth or demo
+let back = null;                          // what was going on when the phone lost the trolley
 
 function hear(d) {
   if (d.getUint8(0) === 1 && d.byteLength >= 20) {
@@ -38,6 +39,11 @@ function hear(d) {
     const n = d.getUint8(19);
     if (now.errors !== null && n !== now.errors) say(ERRORS[d.getUint8(3)] || 'The trolley refused that.');
     now.errors = n;
+    if (back) {
+      const still = now.state !== IDLE && now.lapse;
+      say('Connected again.' + (back.lapse ? (still ? ' The time lapse carried on.' : ' The time lapse is no longer running.') : back.moving ? ' The trolley stopped when the phone dropped out.' : ''));
+      back = null;
+    }
     if (was !== IDLE && now.state === IDLE && !lever.held) buzz(60);
     show();
   } else if (d.getUint8(0) === 2 && d.byteLength >= 17) {
@@ -52,7 +58,7 @@ function hear(d) {
 // ---------- Sending ----------
 // Bluetooth takes one message at a time. Stop jumps the queue, and only the newest live speed is kept.
 const queue = [];
-let sending = false, lastSent = 0;
+let busy = null, sendingText = '', lastSent = 0;     // busy: the link that is sending just now
 function send(text) {
   if (!link) return;
   if (text === 'S') queue.length = 0;
@@ -61,72 +67,109 @@ function send(text) {
   pump();
 }
 async function pump() {
-  if (sending) return;
-  sending = true;
-  while (queue.length && link) {
-    const text = queue.shift(), via = link;
-    try { await via.write(text); lastSent = performance.now(); }
-    catch { if (via === link && text === 'S') { queue.unshift('S'); await new Promise(r => setTimeout(r, 60)); } }
+  if (!link || busy === link) return;
+  const via = busy = link;
+  let failed = 0;
+  while (queue.length && link === via) {
+    const text = sendingText = queue.shift();
+    try { await within(via.write(text), 2500); failed = 0; lastSent = performance.now(); }
+    catch (e) {
+      if (link !== via) break;
+      if (e.message === 'timeout' || ++failed >= 5) { lose(via); break; }
+      if (text === 'S') queue.unshift('S');
+      await wait(60);
+    }
   }
-  sending = false;
+  if (busy === via) { busy = null; sendingText = ''; }
 }
-setInterval(() => { if (link && performance.now() - lastSent > 900) send('P'); }, 500);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+function within(work, ms) {               // Bluetooth calls can hang for ever once the phone's Bluetooth is off
+  let t;
+  return Promise.race([work, new Promise((_, no) => { t = setTimeout(() => no(new Error('timeout')), ms); })]).finally(() => clearTimeout(t));
+}
 
 // ---------- Bluetooth ----------
 const encoder = new TextEncoder();
-let device = null, wanted = false;
+const SILENCE = 3000;                     // the trolley reports 10 times a second, so this long without a word means it is gone
+let device = null, attempt = 0, search = 0, heardAt = 0, stopOwed = false;
 
+// Chrome doesn't always say when the connection is gone, for example when Bluetooth is switched off. So the page checks for itself.
+let checkedAt = performance.now();
+setInterval(() => {
+  const t = performance.now();
+  if (t - checkedAt > 1500) heardAt = t;  // the page itself was asleep, so give the trolley a moment to be heard
+  checkedAt = t;
+  if (!link) return;
+  if (!link.demo && (t - heardAt > SILENCE || !device.gatt.connected)) return lose(link);
+  if (t - lastSent > 900) send('P');
+}, 500);
+
+function hangUp(dev) { try { dev && dev.gatt.disconnect(); } catch {} }
 async function openLink(dev) {
-  const server = await dev.gatt.connect();
-  const service = await server.getPrimaryService(SERVICE);
-  const command = await service.getCharacteristic(COMMAND);
-  const status = await service.getCharacteristic(STATUS);
-  await status.startNotifications();
-  status.addEventListener('characteristicvaluechanged', e => hear(e.target.value));
-  link = {
-    write: text => text[0] === 'J' || text === 'P' ? command.writeValueWithoutResponse(encoder.encode(text)) : command.writeValueWithResponse(encoder.encode(text)),
-    close: () => dev.gatt.disconnect()
-  };
+  const mine = ++attempt, still = () => { if (mine !== attempt) throw new Error('replaced'); };
+  try {
+    await within((async () => {
+      const server = await dev.gatt.connect(); still();
+      const service = await server.getPrimaryService(SERVICE); still();
+      const command = await service.getCharacteristic(COMMAND); still();
+      const status = await service.getCharacteristic(STATUS); still();
+      status.addEventListener('characteristicvaluechanged', e => { if (mine === attempt) { heardAt = performance.now(); if (link) hear(e.target.value); } });
+      await status.startNotifications(); still();
+      link = {
+        write: text => text[0] === 'J' || text === 'P' ? command.writeValueWithoutResponse(encoder.encode(text)) : command.writeValueWithResponse(encoder.encode(text)),
+        close: () => hangUp(dev)
+      };
+    })(), 10000);
+  } catch (e) {
+    if (mine === attempt) { attempt++; link = null; hangUp(dev); }
+    throw e;
+  }
   connected();
 }
+function note(text) { $('welcomeNote').textContent = text; $('lostNote').textContent = text; }
 async function connect() {
-  const note = $('welcomeNote');
-  if (!navigator.bluetooth) {
-    note.textContent = /iPhone|iPad/.test(navigator.userAgent)
-      ? "iPhones and iPads don't allow this. Open the page in Chrome on an Android phone."
-      : 'This browser has no Bluetooth for web pages. Open the page in Chrome on your Android phone.';
-    return;
-  }
-  note.textContent = '';
+  if (!navigator.bluetooth) return connectHint();
+  const lost = !$('app').hidden;
+  search++; attempt++; if (lost) hangUp(device);   // or the trolley would be busy with the last try, and missing from the list
+  note('');
+  $('connect').disabled = $('again').disabled = true;
   try {
     const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE] }] });
-    if (dev !== device) dev.addEventListener('gattserverdisconnected', dropped);
+    if (dev !== device) dev.addEventListener('gattserverdisconnected', () => { if (dev === device && link && !link.demo) lose(link); });
     device = dev;
-    wanted = true;
-    note.textContent = 'Connecting…';
-    $('connect').disabled = true;
+    note('Connecting…');
     await openLink(dev);
-    note.textContent = '';
+    note('');
   } catch (e) {
-    wanted = false;
-    note.textContent = e.name === 'NotFoundError' ? (/cancel/i.test(e.message) ? '' : 'No trolley found. Check that Bluetooth and Location are on, and that its blue light is blinking.')
+    note(e.name === 'NotFoundError' ? (/cancel/i.test(e.message) ? '' : 'No trolley found. Check that Bluetooth and Location are on, and that its blue light is blinking.')
       : e.name === 'SecurityError' ? 'Bluetooth only works when the app is opened from its own web address in Chrome.'
-      : "Couldn't connect. Unplug the trolley's adapter for a moment, plug it in and try again.";
+      : "Couldn't connect. Check that Bluetooth is on. If it is, unplug the trolley's adapter for a moment, plug it in and try again.");
+    if (lost && !$('app').hidden) reconnect();
   }
-  $('connect').disabled = false;
+  $('connect').disabled = $('again').disabled = false;
 }
-async function dropped() {
-  link = null; queue.length = 0;
-  if (!wanted) return leave();
-  $('link').classList.remove('on');
-  $('linkText').textContent = 'Reconnecting…';
+function lose(via) {                      // the connection is gone, whoever noticed it first
+  if (!via || link !== via) return;
+  stopOwed = queue.includes('S') || (busy === via && sendingText === 'S');
+  back = { moving: now.state !== IDLE, lapse: now.state !== IDLE && now.lapse };
+  attempt++; link = null; queue.length = 0;
+  lever.drop(); via.close(); say(''); note('');
+  $('lostText').textContent = stopOwed && back.lapse ? "Stop didn't reach the trolley, so the time lapse is still running. The app will stop it as soon as it connects. To stop it now, unplug the trolley's adapter."
+    : back.lapse ? 'The time lapse carries on without the phone.'
+    : back.moving ? "The trolley is made to stop by itself within about 5 seconds. If it doesn't, unplug its adapter." : 'The trolley was standing still.';
+  $('link').classList.remove('on'); $('linkText').textContent = 'Reconnecting…';
   document.body.classList.add('lost');
-  show();
-  for (let i = 0; i < 8 && wanted; i++) {
-    await new Promise(r => setTimeout(r, 500 + i * 400));
-    try { await openLink(device); say(now.lapse ? '' : 'Connected again. The trolley stops when the phone drops out, unless it is doing a time lapse.'); return; } catch {}
+  show(); buzz(200); reconnect();
+}
+async function reconnect() {
+  const mine = ++search;
+  for (let i = 0; ; i++) {
+    await wait(Math.min(3000, 500 + i * 400));
+    if (mine !== search) return;
+    if (document.hidden) continue;
+    try { await openLink(device); return; } catch {}
+    if (mine !== search) return;
   }
-  if (wanted) { wanted = false; leave(); $('welcomeNote').textContent = 'The trolley dropped out. Move closer and connect again. A running time lapse carries on without the phone.'; }
 }
 
 // ---------- Demo: the trolley's own code, compiled for the browser ----------
@@ -158,15 +201,16 @@ let wake = null;
 async function stayAwake() { try { if (link && document.visibilityState === 'visible') wake = await navigator.wakeLock.request('screen'); } catch {} }
 
 function connected() {
-  now.errors = null; now.heard = false;
+  now.errors = null; now.heard = false; heardAt = performance.now(); search++;
   document.body.classList.remove('lost');
   $('welcome').hidden = true; $('app').hidden = false; $('foot').hidden = false;
   $('link').classList.add('on');
   $('linkText').textContent = link.demo ? 'Demo' : 'Connected';
+  note(''); if (stopOwed) { stopOwed = false; send('S'); }
   stayAwake(); show(); drawSoon();
 }
 function leave() {
-  link = null; queue.length = 0; lever.drop();
+  search++; attempt++; link = null; back = null; stopOwed = false; queue.length = 0; lever.drop();
   Object.assign(now, { state: IDLE, hasA: false, hasB: false, pos: 0, speed: 0 });
   document.body.classList.remove('lost');
   $('welcome').hidden = false; $('app').hidden = true; $('foot').hidden = true;
@@ -175,10 +219,13 @@ function leave() {
 }
 $('connect').onclick = connect;
 $('demo').onclick = demo;
+$('again').onclick = connect;
+$('giveUp').onclick = () => { leave(); hangUp(device); };
 $('link').onclick = () => {
-  if (!link) { if (!device || $('app').hidden) connect(); return; }
+  if (!link) { if (!$('connect').disabled) connect(); return; }
+  if (!link.demo && performance.now() - heardAt > 1000) return lose(link);
   if (now.state !== IDLE && !now.lapse) return say('Stop the trolley before you disconnect.');
-  wanted = false; const l = link; l.close();
+  const l = link; leave(); l.close();
 };
 document.addEventListener('visibilitychange', () => { if (document.hidden) lever.drop(); else stayAwake(); });
 
@@ -351,7 +398,8 @@ function show() {
   if ($('app').hidden) return;
   const idle = now.state === IDLE, lost = !link, run = [TO_START, WAITING, MOVING, HOLDING].includes(now.state) || (now.state === STOPPING && !$('running').hidden);
   $('stop').classList.toggle('hot', !idle); $('stop').disabled = lost;
-  $('running').hidden = !run; $('panels').hidden = run;
+  $('lost').hidden = !lost; $('foot').hidden = lost;
+  $('running').hidden = !run || lost; $('panels').hidden = run || lost;
   document.querySelectorAll('nav button').forEach(b => b.disabled = run);
   const both = now.hasA && now.hasB;
   $('setA').textContent = now.hasA ? 'Move A here' : 'Set A here'; $('setB').textContent = now.hasB ? 'Move B here' : 'Set B here';
@@ -368,7 +416,6 @@ function show() {
       else { title = set.passes > 1 ? `Run ${now.pass} of ${set.passes}` : 'Shooting'; big = s < 60 ? s.toFixed(1) : short(s); note = s < 60 ? 'seconds left' : 'left'; }
     }
     if (now.state === STOPPING) { title = 'Stopping'; big = '…'; }
-    if (lost) { title = 'Reconnecting'; big = '…'; note = now.lapse ? 'The time lapse carries on.' : 'The trolley stops by itself when the phone drops out.'; }
     const key = title + big + note;
     if (key !== shown) { shown = key; $('runTitle').textContent = title; $('runBig').textContent = big; $('runNote').textContent = note; }
     $('runBar').value = now.progress;

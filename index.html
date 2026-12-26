@@ -39,6 +39,15 @@
 
   <p id="message" class="message" role="alert"></p>
 
+  <section id="lost" class="lost" hidden>
+    <h2 id="lostTitle">The phone lost the trolley</h2>
+    <p id="lostText" role="alert"></p>
+    <p>Check that your phone's Bluetooth is on and stay near the trolley. The app keeps trying to connect.</p>
+    <button id="again" class="go" type="button">Connect again</button>
+    <button id="giveUp" class="plain" type="button">Back to the start page</button>
+    <p id="lostNote" class="note" role="status"></p>
+  </section>
+
   <section id="running" class="running" hidden aria-live="polite">
     <p id="runTitle" class="runTitle"></p>
     <p id="runBig" class="runBig"></p>
@@ -99,6 +108,7 @@
     <h2>Keep in mind</h2>
     <p class="note">The trolley can't see the edge of a table. Set points A and B well away from it, and stay close by.</p>
     <p class="note">If the phone disconnects, a live move or a shot stops. A time lapse carries on.</p>
+    <p class="note">App version 2</p>
   </section>
   </div>
 </main>

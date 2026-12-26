@@ -1,5 +1,5 @@
 // Keeps a copy of the app so that it opens without internet. Online, it always fetches the newest version.
-const KEEP = 'trolley-1';
+const KEEP = 'trolley-2';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'barlow-500.woff2', 'barlow-600.woff2', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(KEEP).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('trolley-') && n !== KEEP).map(n => caches.delete(n)))).then(() => self.clients.claim())));

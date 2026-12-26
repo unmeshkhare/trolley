@@ -17,6 +17,11 @@
 </header>
 
 <section id="welcome" class="welcome">
+  <div id="restarted" class="restarted" role="alert" hidden>
+    <strong>The phone lost the trolley</strong>
+    <span id="restartedText"></span>
+    <span>Switch Bluetooth on, then tap Connect.</span>
+  </div>
   <h2>Connect to the trolley</h2>
   <p>Plug in the trolley's 12 V adapter. Its blue light blinks while it waits for your phone.</p>
   <button id="connect" class="go" type="button">Connect</button>
@@ -39,7 +44,7 @@
 
   <p id="message" class="message" role="alert"></p>
 
-  <section id="lost" class="lost" hidden>
+  <section id="lost" class="gone" hidden>
     <h2 id="lostTitle">The phone lost the trolley</h2>
     <p id="lostText" role="alert"></p>
     <p>Check that your phone's Bluetooth is on and stay near the trolley. The app keeps trying to connect.</p>
@@ -108,7 +113,7 @@
     <h2>Keep in mind</h2>
     <p class="note">The trolley can't see the edge of a table. Set points A and B well away from it, and stay close by.</p>
     <p class="note">If the phone disconnects, a live move or a shot stops. A time lapse carries on.</p>
-    <p class="note">App version 2</p>
+    <p class="note">App version 3</p>
   </section>
   </div>
 </main>

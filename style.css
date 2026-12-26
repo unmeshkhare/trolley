@@ -24,6 +24,9 @@ button:disabled{opacity:.4;cursor:default}
 .welcome p{color:var(--dim);max-width:34em}
 .welcome .note{min-height:3em;color:var(--ink)}
 
+.restarted{display:flex;flex-direction:column;gap:6px;padding:12px 14px;background:var(--raised);border-left:4px solid var(--wheel)}
+.restarted strong{font-weight:600;font-size:19px}
+
 .go,.plain{width:100%;border-radius:6px;font-weight:600;font-size:18px;min-height:56px}
 .go{background:var(--wheel);color:var(--on-wheel)}
 .go:active:not(:disabled){background:#fff3c4}
@@ -52,9 +55,9 @@ progress::-webkit-progress-bar{background:var(--raised)}
 progress::-webkit-progress-value{background:var(--wheel)}
 progress::-moz-progress-bar{background:var(--wheel)}
 
-.lost{flex:1;padding:24px 24px 15vh;display:flex;flex-direction:column;justify-content:center;gap:16px}
-.lost h2{font-size:30px;line-height:1.1}
-.lost .note{min-height:3em;color:var(--ink)}
+.gone{flex:1;padding:24px 24px 15vh;display:flex;flex-direction:column;justify-content:center;gap:16px}
+.gone h2{font-size:30px;line-height:1.1}
+.gone .note{min-height:3em;color:var(--ink)}
 body.lost .track{display:none}
 
 .panel{padding:18px 16px 24px;display:flex;flex-direction:column;gap:14px}

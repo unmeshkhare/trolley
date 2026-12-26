@@ -105,26 +105,39 @@ setInterval(() => {
 }, 500);
 
 function hangUp(dev) { try { dev && dev.gatt.disconnect(); } catch {} }
+// Once Bluetooth has been switched off, Chrome can go on saying "connected" about a trolley that isn't there.
+// So a connection only counts when the trolley has taken a message and sent one back.
 async function openLink(dev) {
   const mine = ++attempt, still = () => { if (mine !== attempt) throw new Error('replaced'); };
+  let claimed = false;
   try {
     await within((async () => {
-      const server = await dev.gatt.connect(); still();
+      const server = await within(dev.gatt.connect(), 8000); still(); claimed = true;
       const service = await server.getPrimaryService(SERVICE); still();
       const command = await service.getCharacteristic(COMMAND); still();
       const status = await service.getCharacteristic(STATUS); still();
-      status.addEventListener('characteristicvaluechanged', e => { if (mine === attempt) { heardAt = performance.now(); if (link) hear(e.target.value); } });
+      let answered; const answer = new Promise(r => { answered = r; });
+      status.addEventListener('characteristicvaluechanged', e => { if (mine === attempt) { heardAt = performance.now(); answered(); if (link) hear(e.target.value); } });
       await status.startNotifications(); still();
+      await within(command.writeValueWithResponse(encoder.encode('P')), 2500); still();
+      await within(answer, 3000); still();
       link = {
         write: text => text[0] === 'J' || text === 'P' ? command.writeValueWithoutResponse(encoder.encode(text)) : command.writeValueWithResponse(encoder.encode(text)),
         close: () => hangUp(dev)
       };
-    })(), 10000);
+    })(), 15000);
   } catch (e) {
-    if (mine === attempt) { attempt++; link = null; hangUp(dev); }
-    throw e;
+    if (mine !== attempt) throw e;
+    attempt++; link = null; hangUp(dev);
+    throw claimed ? Object.assign(new Error('no answer'), { hollow: true }) : e;
   }
   connected();
+}
+// Chrome lets go of a stuck connection when the page starts afresh.
+function restart() {
+  search++; attempt++;
+  try { sessionStorage.setItem('trolley-lost', JSON.stringify({ back, stopOwed, text: $('lostText').textContent })); } catch {}
+  location.reload();
 }
 function note(text) { $('welcomeNote').textContent = text; $('lostNote').textContent = text; }
 async function connect() {
@@ -143,7 +156,8 @@ async function connect() {
   } catch (e) {
     note(e.name === 'NotFoundError' ? (/cancel/i.test(e.message) ? '' : 'No trolley found. Check that Bluetooth and Location are on, and that its blue light is blinking.')
       : e.name === 'SecurityError' ? 'Bluetooth only works when the app is opened from its own web address in Chrome.'
-      : "Couldn't connect. Check that Bluetooth is on. If it is, unplug the trolley's adapter for a moment, plug it in and try again.");
+      : "Couldn't connect. Check that Bluetooth is on and the trolley's blue light is blinking. If it still doesn't work, close Chrome from your phone's recent apps, open it again and tap Connect.");
+    if (e.hollow && lost && !$('app').hidden) return restart();
     if (lost && !$('app').hidden) reconnect();
   }
   $('connect').disabled = $('again').disabled = false;
@@ -163,12 +177,17 @@ function lose(via) {                      // the connection is gone, whoever not
 }
 async function reconnect() {
   const mine = ++search;
+  let hollow = 0;
   for (let i = 0; ; i++) {
     await wait(Math.min(3000, 500 + i * 400));
     if (mine !== search) return;
     if (document.hidden) continue;
-    try { await openLink(device); return; } catch {}
-    if (mine !== search) return;
+    try { await openLink(device); return; }
+    catch (e) {
+      if (mine !== search) return;
+      hollow = e.hollow ? hollow + 1 : 0;
+      if (hollow >= 2) return restart();
+    }
   }
 }
 
@@ -203,7 +222,7 @@ async function stayAwake() { try { if (link && document.visibilityState === 'vis
 function connected() {
   now.errors = null; now.heard = false; heardAt = performance.now(); search++;
   document.body.classList.remove('lost');
-  $('welcome').hidden = true; $('app').hidden = false; $('foot').hidden = false;
+  $('restarted').hidden = true; $('welcome').hidden = true; $('app').hidden = false; $('foot').hidden = false;
   $('link').classList.add('on');
   $('linkText').textContent = link.demo ? 'Demo' : 'Connected';
   note(''); if (stopOwed) { stopOwed = false; send('S'); }
@@ -470,6 +489,15 @@ function draw() {
 
 tab(['live', 'shot', 'lapse', 'setup'].includes(set.tab) ? set.tab : 'live');
 if (!navigator.bluetooth) connectHint();
+try {                                     // this page has just started afresh after losing the trolley
+  const was = JSON.parse(sessionStorage.getItem('trolley-lost') || 'null');
+  sessionStorage.removeItem('trolley-lost');
+  if (was) {
+    back = was.back; stopOwed = !!was.stopOwed;
+    $('restarted').hidden = false;
+    $('restartedText').textContent = was.text;
+  }
+} catch {}
 function connectHint() { $('welcomeNote').textContent = /iPhone|iPad/.test(navigator.userAgent) ? "iPhones and iPads don't allow this. Open the page in Chrome on an Android phone." : 'To control the real trolley, open this page in Chrome on your Android phone.'; }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
